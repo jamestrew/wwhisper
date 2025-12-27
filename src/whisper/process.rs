@@ -1,4 +1,6 @@
 use anyhow::{Context, Result};
+use nix::sys::signal::{self, Signal};
+use nix::unistd::Pid;
 use std::sync::Arc;
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -21,8 +23,11 @@ impl WhisperProcess {
     pub async fn start(&self) -> Result<()> {
         let mut child_lock = self.child.lock().await;
 
-        if let Some(mut existing) = child_lock.take() {
-            let _ = existing.kill().await;
+        if let Some(existing) = child_lock.take()
+            && let Some(pid) = existing.id()
+        {
+            let pid = Pid::from_raw(pid as i32);
+            let _ = signal::kill(pid, Signal::SIGINT);
         }
 
         if std::path::Path::new(&self.output_path).exists() {
@@ -55,20 +60,39 @@ impl WhisperProcess {
         Ok(())
     }
 
-    pub async fn stop(&self) -> Result<String> {
+    pub async fn stop(&self) -> Result<()> {
         let mut child_lock = self.child.lock().await;
 
         if let Some(mut child) = child_lock.take() {
-            child.kill().await.context("Failed to kill whisper-stream subprocess")?;
+            if let Some(pid) = child.id() {
+                let pid = Pid::from_raw(pid as i32);
+                signal::kill(pid, Signal::SIGINT)
+                    .context("Failed to send SIGINT to whisper-stream subprocess")?;
+            }
+
+            child
+                .wait()
+                .await
+                .context("Failed to wait for child process")?;
 
             if std::path::Path::new(&self.output_path).exists() {
-                let transcript = std::fs::read_to_string(&self.output_path)
-                    .context("Failed to read transcript output")?;
-                return Ok(transcript.trim().to_string());
+                let output = Command::new("sh")
+                    .arg("-c")
+                    .arg(format!("cat {} | wtype -", &self.output_path))
+                    .output()
+                    .await
+                    .context("Failed to inject text via wtype")?;
+
+                if !output.status.success() {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    anyhow::bail!("wtype failed: {}", stderr);
+                }
+
+                return Ok(());
             }
         }
 
-        Ok(String::new())
+        Ok(())
     }
 
     pub async fn is_running(&self) -> bool {

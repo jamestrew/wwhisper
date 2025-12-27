@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 
-use crate::protocol::{Command, Event, DEFAULT_SOCKET_PATH};
+use crate::protocol::{Command, DEFAULT_SOCKET_PATH, Event};
 use crate::whisper::WhisperProcess;
 
 pub async fn run_daemon() -> Result<()> {
@@ -81,7 +81,7 @@ async fn handle_command(cmd: Command, whisper: &WhisperProcess) -> Event {
             },
         },
         Command::Stop => match whisper.stop().await {
-            Ok(transcript) => Event::Stopped { transcript },
+            Ok(_) => Event::Stopped,
             Err(e) => Event::Error {
                 message: format!("Failed to stop whisper: {}", e),
             },
@@ -99,3 +99,4 @@ async fn handle_command(cmd: Command, whisper: &WhisperProcess) -> Event {
         }
     }
 }
+

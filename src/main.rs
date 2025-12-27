@@ -50,10 +50,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::Stop => {
             let event = client::send_command(protocol::Command::Stop).await?;
             match event {
-                protocol::Event::Stopped { transcript } => {
-                    if !transcript.is_empty() {
-                        println!("{}", transcript);
-                    }
+                protocol::Event::Stopped => {
                     eprintln!("Recording stopped");
                 }
                 protocol::Event::Error { message } => {
@@ -72,3 +69,4 @@ async fn main() -> anyhow::Result<()> {
 
     Ok(())
 }
+

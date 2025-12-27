@@ -14,7 +14,7 @@ pub enum Command {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
     Started,
-    Stopped { transcript: String },
+    Stopped,
     Partial { text: String },
     Error { message: String },
 }
