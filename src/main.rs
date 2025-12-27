@@ -1,4 +1,6 @@
+mod client;
 mod daemon;
+mod protocol;
 
 use clap::{Parser, Subcommand};
 
@@ -31,13 +33,39 @@ async fn main() -> anyhow::Result<()> {
             daemon::run_daemon().await?;
         }
         Commands::Start => {
-            println!("TODO: send start command to daemon");
+            let event = client::send_command(protocol::Command::Start).await?;
+            match event {
+                protocol::Event::Started => {
+                    eprintln!("Recording started");
+                }
+                protocol::Event::Error { message } => {
+                    eprintln!("Error: {}", message);
+                }
+                _ => {
+                    eprintln!("Unexpected response: {:?}", event);
+                }
+            }
         }
         Commands::Stop => {
-            println!("TODO: send stop command to daemon");
+            let event = client::send_command(protocol::Command::Stop).await?;
+            match event {
+                protocol::Event::Stopped { transcript } => {
+                    if !transcript.is_empty() {
+                        println!("{}", transcript);
+                    }
+                    eprintln!("Recording stopped");
+                }
+                protocol::Event::Error { message } => {
+                    eprintln!("Error: {}", message);
+                }
+                _ => {
+                    eprintln!("Unexpected response: {:?}", event);
+                }
+            }
         }
         Commands::Status => {
-            println!("TODO: send status command to daemon");
+            let event = client::send_command(protocol::Command::Status).await?;
+            println!("{:?}", event);
         }
     }
 

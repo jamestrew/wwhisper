@@ -1,27 +1,9 @@
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 
-const DEFAULT_SOCKET_PATH: &str = "/tmp/wwhisper.sock";
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(tag = "cmd", rename_all = "lowercase")]
-pub enum Command {
-    Start,
-    Stop,
-    Status,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub enum Event {
-    Started,
-    Stopped { transcript: String },
-    Partial { text: String },
-    Error { message: String },
-}
+use crate::protocol::{Command, Event, DEFAULT_SOCKET_PATH};
 
 pub async fn run_daemon() -> Result<()> {
     let socket_path = PathBuf::from(DEFAULT_SOCKET_PATH);
