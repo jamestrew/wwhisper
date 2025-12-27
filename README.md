@@ -35,41 +35,64 @@ All local.
 
 ## TODO / milestones
 
-- probably need some sort of server just waiting for commands
-- commands to be exposed via a cli
-    otherwise stuck doing this sort of thing
+- [x] daemon server waiting for commands via unix socket
+- [x] cli subcommands (start/stop/status) talking to daemon
+- [x] unix socket protocol design (JSONL): `{cmd:"start"}`, events
+- [x] **whisper.cpp integration** (current)
+- [ ] implement input injection via virtual keyboard; keep `wtype` as a fallback flag.
+- [ ] write Hyprland keybind examples for push-to-talk and toggle modes (`bind = $mod, V, exec, wwhisper start` and `bindr = $mod, V, exec, wwhisper stop`).
+- [ ] add config file (toml/yaml) for model path, device, VAD params, hotwording flag.
+- [ ] tests: unit tests for protocol parsing; integration test that mocks socket and emits events.
 
-    ```
-    bind = $mainMod, R, exec, pkill -USR2 -n handy
-    ```
+## whisper.cpp integration plan
 
-- spike: call whisper.cpp from Rust (cbindgen bindings or shell to `whisper-stream`) and measure latency with `base.en`.
-- design unix socket protocol (JSON): `{cmd:"start"}`, `{cmd:"stop"}`, `{cmd:"status"}` and event schema.
-- implement input injection via virtual keyboard; keep `wtype` as a fallback flag.
-- write Hyprland keybind examples for push-to-talk and toggle modes (`bind = $mod, V, exec, wwhisper start` and `bindr = $mod, V, exec, wwhisper stop`).
-- add config file (toml/yaml) for model path, device, VAD params, hotwording flag.
-- tests: unit tests for protocol parsing; integration test that mocks socket and emits events.
+**Approach:** Spawn `whisper-stream` CLI as subprocess (simpler than FFI)
 
-## Questions (answers)
-
-- what the fuck is whisper.cpp
-  - An open-source C/C++ implementation of OpenAI Whisper for local CPU/GPU inference. It exposes a CLI (`main`/`stream`) and a C API you can call from Rust via FFI.
-- what server?
-  - A lightweight daemon (`wwhisperd`) that keeps the model in memory, captures audio, and exposes a unix-socket control plane plus event stream.
-- can I send commands to the server via cli via a global keybind in hyprland?
-  - Yes. Bind Hyprland keys to `wwhisperctl start --push-to-talk` and `wwhisperctl stop` (or one-shot toggle). Hyprland `bind`/`bindr` executes the CLI; the CLI talks to the socket.
-- how to emit transcription to input field automatically? look into wtype or dotool
-  - Preferred: implement Wayland virtual-keyboard injection inside the daemon (Hyprland supports it). Fallbacks: `wtype` (wlroots tool) or `ydotool` (uinput; needs `CAP_SYS_ADMIN` or udev rule). Avoid clipboard by typing characters directly.
-
-the whisper command itself can be something like this
+**Module structure:**
 
 ```
+src/whisper/
+  mod.rs          - pub use, model path constant
+  process.rs      - spawn/manage whisper-stream subprocess
+```
+
+**How it works:**
+
+- `whisper-stream` handles both audio capture AND transcription
+- We spawn it as a subprocess on `Start` command
+- It writes transcripts to a file (`-f /tmp/wwhisper-output.txt`)
+- We tail/read the file for results
+- Kill process on `Stop`, return final transcript
+
+**No additional Rust dependencies needed** - just spawn `whisper-stream` via `tokio::process::Command`
+
+**Integration flow:**
+
+1. `handle_command(Start)`: spawn `whisper-stream` subprocess with args
+2. Process captures mic automatically, writes transcripts to file
+3. `handle_command(Stop)`: kill subprocess, read final transcript from file
+4. Return transcript via `Event::Stopped`
+
+**Command template:**
+
+```bash
 whisper-stream \
     -m "$HOME/.local/share/whisper/models/ggml-base.en.bin" \
     -t 8 \
     --step 20000 \
     --length 25000 \
     --vad-thold 0.60 \
-    -f /tmp/whisper-stream.txt \
+    -f /tmp/wwhisper-output.txt \
     -l en
 ```
+
+**Concurrent sessions:**
+
+- New `Start` kills previous subprocess, starts fresh
+- Implementation: `Arc<Mutex<Option<Child>>>` in daemon state
+
+**Future notes:**
+
+- TODO: tail output file for `Event::Partial` during streaming
+- TODO: make model path and whisper args configurable via config file
+- TODO: handle concurrent Start commands more gracefully (queue/error)
