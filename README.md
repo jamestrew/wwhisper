@@ -39,8 +39,8 @@ All local.
 - [x] cli subcommands (start/stop/status) talking to daemon
 - [x] unix socket protocol design (JSONL): `{cmd:"start"}`, events
 - [x] **whisper.cpp integration** (current)
-- [ ] implement input injection via virtual keyboard; keep `wtype` as a fallback flag.
-- [ ] write Hyprland keybind examples for push-to-talk and toggle modes (`bind = $mod, V, exec, wwhisper start` and `bindr = $mod, V, exec, wwhisper stop`).
+- [x] implement input injection via virtual keyboard; keep `wtype` as a fallback flag.
+- [x] write Hyprland keybind examples for push-to-talk and toggle modes (`bind = $mod, V, exec, wwhisper start` and `bindr = $mod, V, exec, wwhisper stop`).
 - [ ] add config file (toml/yaml) for model path, device, VAD params, hotwording flag.
 - [ ] tests: unit tests for protocol parsing; integration test that mocks socket and emits events.
 

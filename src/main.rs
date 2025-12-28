@@ -36,49 +36,16 @@ async fn main() -> anyhow::Result<()> {
             daemon::run_daemon().await?;
         }
         Commands::Start => {
-            let event = client::send_command(protocol::Command::Start).await?;
-            match event {
-                protocol::Event::Started => {
-                    eprintln!("Recording started");
-                }
-                protocol::Event::Error { message } => {
-                    eprintln!("Error: {}", message);
-                }
-                _ => {
-                    eprintln!("Unexpected response: {:?}", event);
-                }
-            }
+            client::send_command(protocol::Command::Start).await?;
         }
         Commands::Stop => {
-            let event = client::send_command(protocol::Command::Stop).await?;
-            match event {
-                protocol::Event::Stopped => {
-                    eprintln!("Recording stopped");
-                }
-                protocol::Event::Error { message } => {
-                    eprintln!("Error: {}", message);
-                }
-                _ => {
-                    eprintln!("Unexpected response: {:?}", event);
-                }
-            }
+            client::send_command(protocol::Command::Stop).await?;
         }
         Commands::Status => {
             client::stream_status().await?;
         }
         Commands::Kill => {
-            let event = client::send_command(protocol::Command::Kill).await?;
-            match event {
-                protocol::Event::Killed => {
-                    eprintln!("Daemon killed");
-                }
-                protocol::Event::Error { message } => {
-                    eprintln!("Error: {}", message);
-                }
-                _ => {
-                    eprintln!("Unexpected response: {:?}", event);
-                }
-            }
+            client::send_command(protocol::Command::Kill).await?;
         }
     }
 
