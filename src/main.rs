@@ -62,11 +62,9 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Commands::Status => {
-            let event = client::send_command(protocol::Command::Status).await?;
-            println!("{:?}", event);
+            client::stream_status().await?;
         }
     }
 
     Ok(())
 }
-

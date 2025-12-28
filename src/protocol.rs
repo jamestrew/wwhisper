@@ -16,5 +16,15 @@ pub enum Event {
     Started,
     Stopped,
     Partial { text: String },
+    Status(SessionState),
     Error { message: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum SessionState {
+    Idle,
+    Recording { pid: u32 },
+    Transcribing { pid: u32 },
+    Outputting { chars: usize },
 }
