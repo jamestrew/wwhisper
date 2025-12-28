@@ -3,7 +3,7 @@ use nix::sys::signal::{self, Signal};
 use nix::unistd::Pid;
 use std::sync::Arc;
 use tokio::process::{Child, Command};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 
 use super::{DEFAULT_MODEL_PATH, DEFAULT_OUTPUT_PATH};
 use crate::protocol::SessionState;
@@ -36,14 +36,14 @@ impl WhisperProcess {
     async fn set_state(&self, new_state: InternalState) {
         let mut state_lock = self.state.lock().await;
         *state_lock = new_state.clone();
-        
+
         let session_state = match &new_state {
             InternalState::Idle => SessionState::Idle,
             InternalState::Recording { pid } => SessionState::Recording { pid: *pid },
             InternalState::Transcribing { pid } => SessionState::Transcribing { pid: *pid },
             InternalState::Outputting { chars } => SessionState::Outputting { chars: *chars },
         };
-        
+
         let _ = self.status_tx.send(session_state);
     }
 
@@ -96,11 +96,12 @@ impl WhisperProcess {
 
         if let Some(mut child) = child_lock.take() {
             let pid = child.id();
-            
+
             if let Some(pid_val) = pid {
                 drop(child_lock);
-                self.set_state(InternalState::Transcribing { pid: pid_val }).await;
-                
+                self.set_state(InternalState::Transcribing { pid: pid_val })
+                    .await;
+
                 let pid = Pid::from_raw(pid_val as i32);
                 signal::kill(pid, Signal::SIGINT)
                     .context("Failed to send SIGINT to whisper-stream subprocess")?;
@@ -115,9 +116,9 @@ impl WhisperProcess {
                 let content = std::fs::read_to_string(&self.output_path)
                     .context("Failed to read output file")?;
                 let chars = content.len();
-                
+
                 self.set_state(InternalState::Outputting { chars }).await;
-                
+
                 let output = Command::new("sh")
                     .arg("-c")
                     .arg(format!("cat {} | wtype -", &self.output_path))
@@ -129,13 +130,13 @@ impl WhisperProcess {
                     let stderr = String::from_utf8_lossy(&output.stderr);
                     anyhow::bail!("wtype failed: {}", stderr);
                 }
-                
+
                 self.set_state(InternalState::Idle).await;
-                
+
                 return Ok(());
             }
         }
-        
+
         self.set_state(InternalState::Idle).await;
 
         Ok(())

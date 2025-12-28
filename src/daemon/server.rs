@@ -8,6 +8,9 @@ use tokio::sync::broadcast;
 use crate::protocol::{Command, DEFAULT_SOCKET_PATH, Event, SessionState};
 use crate::whisper::WhisperProcess;
 
+#[cfg(feature = "tray")]
+use crate::tray;
+
 pub async fn run_daemon() -> Result<()> {
     let socket_path = PathBuf::from(DEFAULT_SOCKET_PATH);
 
@@ -23,6 +26,15 @@ pub async fn run_daemon() -> Result<()> {
 
     eprintln!("Daemon listening on {}", socket_path.display());
 
+    #[cfg(feature = "tray")]
+    tokio::spawn(async {
+        // Small delay to ensure daemon socket is ready
+        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+        if let Err(e) = tray::spawn_tray().await {
+            eprintln!("Tray error: {}", e);
+        }
+    });
+
     loop {
         tokio::select! {
             accept_result = listener.accept() => {
@@ -31,7 +43,7 @@ pub async fn run_daemon() -> Result<()> {
                         let whisper_clone = Arc::clone(&whisper);
                         let status_rx = status_tx.subscribe();
                         let shutdown_tx_clone = shutdown_tx.clone();
-                        
+
                         tokio::spawn(async move {
                             if let Err(e) = handle_client(stream, whisper_clone, status_rx, shutdown_tx_clone).await {
                                 eprintln!("Client error: {}", e);
@@ -49,7 +61,7 @@ pub async fn run_daemon() -> Result<()> {
             }
         }
     }
-    
+
     Ok(())
 }
 
@@ -72,6 +84,7 @@ async fn handle_client(
 
         match serde_json::from_str::<Command>(trimmed) {
             Ok(Command::Status) => {
+                // Send current state immediately
                 let current_state = whisper.get_status().await;
                 let state_json = serde_json::to_string(&current_state)?;
                 if writer.write_all(state_json.as_bytes()).await.is_err() {
@@ -81,6 +94,7 @@ async fn handle_client(
                     return Ok(());
                 }
 
+                // Stream status updates
                 loop {
                     match status_rx.recv().await {
                         Ok(state) => {
@@ -146,7 +160,7 @@ async fn handle_command(cmd: Command, whisper: &WhisperProcess) -> Event {
                 message: format!("Failed to stop whisper: {}", e),
             },
         },
-        Command::Status => Event::Status(whisper.get_status().await),
+        Command::Status => unreachable!("Status handled in handle_client"),
         Command::Kill => unreachable!("Kill handled in handle_client"),
     }
 }

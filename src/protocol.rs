@@ -17,7 +17,6 @@ pub enum Event {
     Started,
     Stopped,
     Partial { text: String },
-    Status(SessionState),
     Killed,
     Error { message: String },
 }

@@ -13,6 +13,10 @@ All local.
 - preferrable a "hold" keybind if possible
 - some sort of event emitter so window managers/statusbars can hook into activity
 - configuration flexibility, model downloading, etc
+- [x] systray integration (done - see SYSTRAY.md)
+- model downloading
+- user readme
+- polish & publish
 
 ## Proposed architecture
 

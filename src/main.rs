@@ -1,9 +1,5 @@
-mod client;
-mod daemon;
-mod protocol;
-mod whisper;
-
 use clap::{Parser, Subcommand};
+use wwhisper::{client, daemon, protocol};
 
 #[derive(Parser)]
 #[command(name = "wwhisper")]

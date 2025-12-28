@@ -21,6 +21,10 @@
             rustfmt
 
             whisper-cpp
+            
+            # Systray dependencies
+            pkg-config
+            dbus
           ];
 
           shellHook = ''
