@@ -8,6 +8,7 @@ pub enum Command {
     Start,
     Stop,
     Status,
+    Kill,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -17,6 +18,7 @@ pub enum Event {
     Stopped,
     Partial { text: String },
     Status(SessionState),
+    Killed,
     Error { message: String },
 }
 

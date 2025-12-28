@@ -18,32 +18,46 @@ pub async fn run_daemon() -> Result<()> {
     let listener = UnixListener::bind(&socket_path).context("Failed to bind Unix socket")?;
 
     let (status_tx, _) = broadcast::channel::<SessionState>(16);
+    let (shutdown_tx, mut shutdown_rx) = tokio::sync::mpsc::channel::<()>(1);
     let whisper = Arc::new(WhisperProcess::new(status_tx.clone()));
 
     eprintln!("Daemon listening on {}", socket_path.display());
 
     loop {
-        match listener.accept().await {
-            Ok((stream, _addr)) => {
-                let whisper_clone = Arc::clone(&whisper);
-                let status_rx = status_tx.subscribe();
-                tokio::spawn(async move {
-                    if let Err(e) = handle_client(stream, whisper_clone, status_rx).await {
-                        eprintln!("Client error: {}", e);
+        tokio::select! {
+            accept_result = listener.accept() => {
+                match accept_result {
+                    Ok((stream, _addr)) => {
+                        let whisper_clone = Arc::clone(&whisper);
+                        let status_rx = status_tx.subscribe();
+                        let shutdown_tx_clone = shutdown_tx.clone();
+                        
+                        tokio::spawn(async move {
+                            if let Err(e) = handle_client(stream, whisper_clone, status_rx, shutdown_tx_clone).await {
+                                eprintln!("Client error: {}", e);
+                            }
+                        });
                     }
-                });
+                    Err(e) => {
+                        eprintln!("Accept error: {}", e);
+                    }
+                }
             }
-            Err(e) => {
-                eprintln!("Accept error: {}", e);
+            _ = shutdown_rx.recv() => {
+                eprintln!("Daemon shutting down");
+                break;
             }
         }
     }
+    
+    Ok(())
 }
 
 async fn handle_client(
     stream: UnixStream,
     whisper: Arc<WhisperProcess>,
     mut status_rx: broadcast::Receiver<SessionState>,
+    shutdown_tx: tokio::sync::mpsc::Sender<()>,
 ) -> Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut reader = BufReader::new(reader);
@@ -60,15 +74,23 @@ async fn handle_client(
             Ok(Command::Status) => {
                 let current_state = whisper.get_status().await;
                 let state_json = serde_json::to_string(&current_state)?;
-                writer.write_all(state_json.as_bytes()).await?;
-                writer.write_all(b"\n").await?;
+                if writer.write_all(state_json.as_bytes()).await.is_err() {
+                    return Ok(());
+                }
+                if writer.write_all(b"\n").await.is_err() {
+                    return Ok(());
+                }
 
                 loop {
                     match status_rx.recv().await {
                         Ok(state) => {
                             let state_json = serde_json::to_string(&state)?;
-                            writer.write_all(state_json.as_bytes()).await?;
-                            writer.write_all(b"\n").await?;
+                            if writer.write_all(state_json.as_bytes()).await.is_err() {
+                                return Ok(());
+                            }
+                            if writer.write_all(b"\n").await.is_err() {
+                                return Ok(());
+                            }
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => {
                             continue;
@@ -79,6 +101,14 @@ async fn handle_client(
                     }
                 }
                 break;
+            }
+            Ok(Command::Kill) => {
+                let response = Event::Killed;
+                let response_json = serde_json::to_string(&response)?;
+                writer.write_all(response_json.as_bytes()).await?;
+                writer.write_all(b"\n").await?;
+                let _ = shutdown_tx.send(()).await;
+                return Ok(());
             }
             Ok(cmd) => {
                 let response = handle_command(cmd, &whisper).await;
@@ -117,5 +147,6 @@ async fn handle_command(cmd: Command, whisper: &WhisperProcess) -> Event {
             },
         },
         Command::Status => Event::Status(whisper.get_status().await),
+        Command::Kill => unreachable!("Kill handled in handle_client"),
     }
 }

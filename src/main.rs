@@ -23,6 +23,8 @@ enum Commands {
     Stop,
     /// Check daemon status
     Status,
+    /// Kill the daemon
+    Kill,
 }
 
 #[tokio::main]
@@ -63,6 +65,20 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Status => {
             client::stream_status().await?;
+        }
+        Commands::Kill => {
+            let event = client::send_command(protocol::Command::Kill).await?;
+            match event {
+                protocol::Event::Killed => {
+                    eprintln!("Daemon killed");
+                }
+                protocol::Event::Error { message } => {
+                    eprintln!("Error: {}", message);
+                }
+                _ => {
+                    eprintln!("Unexpected response: {:?}", event);
+                }
+            }
         }
     }
 
