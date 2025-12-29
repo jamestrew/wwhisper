@@ -50,21 +50,6 @@ All local.
 
 ## BUGS
 
-- if no audio is recorded, we get `[BLANK_AUDIO]\n` in the output text
-- wtype does not seem to work reliably. Inside the terminal, we tend to lose characters after a certain length. And inside Discord, we get no spaces.
-    eg in the terminal:
-    ```
-    ❯ cat /tmp/wwhisper-output.txt -p
-     Inside the terminal, we tend to lose characters after a certain length. And inside Discord, we get no spaces.
-    wwhisper  HEAD (52520ed) !1 is 󰏗 v0.1.0 via  v1.84.1 via  impure (nix-shell-env)
-    ❯ cat /tmp/wwhisper-output.txt | wtype -
-     Inside the terminal, we tend to lose characters after a certain length. And inside Discord, we get no saces.⏎
-    ```
-    - switch to `dotool`, doesn't have this issue -> need to prepend "type" to the output text or better yet figure out a proper way to just pipe a file into dotool
-    read `man dotool`
-        - better yet use `dotoold` (dotool daemon) and `dotoolc` (dotool client)
-    - just looking at the dotool source code, how hard is it even to simulate input? esp for our usecase, we only need to support like ascii/utf8
-- tray icon/title not updating with status changes.
 
 ## whisper.cpp integration plan
 

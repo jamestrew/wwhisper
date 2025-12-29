@@ -117,6 +117,11 @@ impl WhisperProcess {
                     .context("Failed to read output file")?;
                 let chars = content.len();
 
+                if content == "[BLANK_AUDIO]\n" {
+                    self.set_state(InternalState::Idle).await;
+                    return Ok(());
+                }
+
                 self.set_state(InternalState::Outputting { chars }).await;
 
                 let input = format!("type{} ", content);
