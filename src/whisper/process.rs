@@ -119,16 +119,27 @@ impl WhisperProcess {
 
                 self.set_state(InternalState::Outputting { chars }).await;
 
-                let output = Command::new("sh")
-                    .arg("-c")
-                    .arg(format!("cat {} | wtype -", &self.output_path))
-                    .output()
-                    .await
-                    .context("Failed to inject text via wtype")?;
+                let input = format!("type{} ", content);
+                let mut child = Command::new("dotool")
+                    .stdin(std::process::Stdio::piped())
+                    .spawn()
+                    .context("Failed to spawn dotool")?;
 
-                if !output.status.success() {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    anyhow::bail!("wtype failed: {}", stderr);
+                if let Some(mut stdin) = child.stdin.take() {
+                    use tokio::io::AsyncWriteExt;
+                    stdin
+                        .write_all(input.as_bytes())
+                        .await
+                        .context("Failed to write to dotool stdin")?;
+                    stdin
+                        .flush()
+                        .await
+                        .context("Failed to flush dotool stdin")?;
+                }
+
+                let status = child.wait().await.context("Failed to wait for dotool")?;
+                if !status.success() {
+                    anyhow::bail!("dotool exited with status: {}", status);
                 }
 
                 self.set_state(InternalState::Idle).await;

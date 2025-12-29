@@ -21,6 +21,7 @@
             rustfmt
 
             whisper-cpp
+            dotool
             
             # Systray dependencies
             pkg-config
