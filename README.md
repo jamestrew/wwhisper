@@ -13,10 +13,10 @@ All local.
 - [x] preferrable a "hold" keybind if possible
 - [x] some sort of event emitter so window managers/statusbars can hook into activity
 - [ ] configuration flexibility, model downloading, etc
-- [ ] systray integration (done - see SYSTRAY.md)
+- [ ] basic systray integration
 - [ ] model downloading
 - [ ] user readme
-- [ ] polish & publish
+- [ ] polish & publish?
 
 ## Proposed architecture
 
@@ -29,77 +29,6 @@ All local.
 - Models: use whisper.cpp ggml/gguf models on disk, download helper in CLI (no network if you prefetch). Start with `base.en` for speed, expose config for others.
 - Push-to-talk: bind Hyprland to `wwhisper start` on press and `wwhisper stop` on release.
 
-## Flow sketch
-
-1) `wwhisper daemon` starts on login, loads model once.
-2) Hyprland binds a key to `wwhisper start` on press.
-3) CLI asks daemon to start a session; daemon streams frames to whisper.cpp, emits partial/final transcripts.
-4) On final transcript, daemon injects text into the focused surface and emits an event line (for status bar).
-5) `wwhisper stop` or key release ends the session.
-
-## TODO / milestones
-
-- [x] daemon server waiting for commands via unix socket
-- [x] cli subcommands (start/stop/status) talking to daemon
-- [x] unix socket protocol design (JSONL): `{cmd:"start"}`, events
-- [x] **whisper.cpp integration** (current)
-- [x] implement input injection via virtual keyboard; keep `wtype` as a fallback flag.
-- [x] write Hyprland keybind examples for push-to-talk and toggle modes (`bind = $mod, V, exec, wwhisper start` and `bindr = $mod, V, exec, wwhisper stop`).
-- [ ] add config file (toml/yaml) for model path, device, VAD params, hotwording flag.
-- [ ] tests: unit tests for protocol parsing; integration test that mocks socket and emits events.
-
 ## BUGS
 
-
-## whisper.cpp integration plan
-
-**Approach:** Spawn `whisper-stream` CLI as subprocess (simpler than FFI)
-
-**Module structure:**
-
-```
-src/whisper/
-  mod.rs          - pub use, model path constant
-  process.rs      - spawn/manage whisper-stream subprocess
-```
-
-**How it works:**
-
-- `whisper-stream` handles both audio capture AND transcription
-- We spawn it as a subprocess on `Start` command
-- It writes transcripts to a file (`-f /tmp/wwhisper-output.txt`)
-- We tail/read the file for results
-- Kill process on `Stop`, return final transcript
-
-**No additional Rust dependencies needed** - just spawn `whisper-stream` via `tokio::process::Command`
-
-**Integration flow:**
-
-1. `handle_command(Start)`: spawn `whisper-stream` subprocess with args
-2. Process captures mic automatically, writes transcripts to file
-3. `handle_command(Stop)`: kill subprocess, read final transcript from file
-4. Return transcript via `Event::Stopped`
-
-**Command template:**
-
-```bash
-whisper-stream \
-    -m "$HOME/.local/share/whisper/models/ggml-base.en.bin" \
-    -t 8 \
-    --step 20000 \
-    --length 25000 \
-    --vad-thold 0.60 \
-    -f /tmp/wwhisper-output.txt \
-    -l en
-```
-
-**Concurrent sessions:**
-
-- New `Start` kills previous subprocess, starts fresh
-- Implementation: `Arc<Mutex<Option<Child>>>` in daemon state
-
-**Future notes:**
-
-- TODO: tail output file for `Event::Partial` during streaming
-- TODO: make model path and whisper args configurable via config file
-- TODO: handle concurrent Start commands more gracefully (queue/error)
+nothing super obvious so far
