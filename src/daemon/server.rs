@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
+use tokio::process::Command as TokioCommand;
 use tokio::sync::broadcast;
 
 use crate::protocol::{Command, DEFAULT_SOCKET_PATH, Event, SessionState};
@@ -17,6 +18,16 @@ pub async fn run_daemon() -> Result<()> {
     if socket_path.exists() {
         std::fs::remove_file(&socket_path).context("Failed to remove existing socket")?;
     }
+
+    // Start dotoold daemon
+    let mut dotoold = TokioCommand::new("dotoold")
+        .spawn()
+        .context("Failed to spawn dotoold daemon")?;
+
+    eprintln!(
+        "Started dotoold daemon (pid: {})",
+        dotoold.id().unwrap_or(0)
+    );
 
     let listener = UnixListener::bind(&socket_path).context("Failed to bind Unix socket")?;
 
@@ -61,6 +72,11 @@ pub async fn run_daemon() -> Result<()> {
             }
         }
     }
+
+    // Clean up dotoold daemon
+    eprintln!("Stopping dotoold daemon");
+    dotoold.start_kill().ok();
+    let _ = dotoold.wait().await;
 
     Ok(())
 }

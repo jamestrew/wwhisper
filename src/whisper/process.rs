@@ -120,26 +120,26 @@ impl WhisperProcess {
                 self.set_state(InternalState::Outputting { chars }).await;
 
                 let input = format!("type{} ", content);
-                let mut child = Command::new("dotool")
+                let mut child = Command::new("dotoolc")
                     .stdin(std::process::Stdio::piped())
                     .spawn()
-                    .context("Failed to spawn dotool")?;
+                    .context("Failed to spawn dotoolc")?;
 
                 if let Some(mut stdin) = child.stdin.take() {
                     use tokio::io::AsyncWriteExt;
                     stdin
                         .write_all(input.as_bytes())
                         .await
-                        .context("Failed to write to dotool stdin")?;
+                        .context("Failed to write to dotoolc stdin")?;
                     stdin
                         .flush()
                         .await
-                        .context("Failed to flush dotool stdin")?;
+                        .context("Failed to flush dotoolc stdin")?;
                 }
 
-                let status = child.wait().await.context("Failed to wait for dotool")?;
+                let status = child.wait().await.context("Failed to wait for dotoolc")?;
                 if !status.success() {
-                    anyhow::bail!("dotool exited with status: {}", status);
+                    anyhow::bail!("dotoolc exited with status: {}", status);
                 }
 
                 self.set_state(InternalState::Idle).await;
